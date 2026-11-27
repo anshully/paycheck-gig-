@@ -107,12 +107,19 @@ export const AnalyticsLab: React.FC<AnalyticsLabProps> = ({
   ];
 
   // 3. Gross Payout vs Fuel Cost vs Net Take-Home (by trip in current batch)
-  const financialBreakdownData = currentTrips.map((t) => ({
-    name: t.trip_code.replace(/^[A-Z]+-/, '#'),
-    grossPaid: t.paid_amount,
-    fuelCost: t.fuel_cost,
-    netTakeHome: t.net_earning,
-  }));
+  const financialBreakdownData = (currentTrips ?? []).map((t, idx) => {
+    const rawCode = String(t?.trip_code ?? t?.id ?? `#${idx + 1}`);
+    const formattedCode = rawCode.startsWith('#')
+      ? rawCode
+      : rawCode.replace(/^[A-Z]+-/, '#');
+
+    return {
+      name: formattedCode.startsWith('#') ? formattedCode : `#${formattedCode}`,
+      grossPaid: Number(t?.paid_amount) || 0,
+      fuelCost: Number(t?.fuel_cost) || 0,
+      netTakeHome: Number(t?.net_earning) || 0,
+    };
+  });
 
   // Tooltip Components
   const CustomPlatformTooltip = ({ active, payload }: any) => {
@@ -121,9 +128,17 @@ export const AnalyticsLab: React.FC<AnalyticsLabProps> = ({
       return (
         <div className="bg-[#0E1525]/95 border border-[#1E293B] rounded-lg p-3 text-xs font-mono shadow-2xl">
           <div className="font-bold text-slate-200 mb-1">{data.platform}</div>
-          <div className="text-slate-400">Avg Shortfall / Trip: <span className="text-rose-400 font-bold">₹{data.avgShortfall}</span></div>
-          <div className="text-slate-400">Fairness Index: <span className="text-emerald-400 font-bold">{data.fairnessScore}%</span></div>
-          <div className="text-slate-500 text-[10px] mt-1">Base ₹{data.base} + ₹{data.perKm}/km</div>
+          <div className="text-slate-400">
+            Avg Shortfall / Trip:{' '}
+            <span className="text-rose-400 font-bold">₹{data.avgShortfall}</span>
+          </div>
+          <div className="text-slate-400">
+            Fairness Index:{' '}
+            <span className="text-emerald-400 font-bold">{data.fairnessScore}%</span>
+          </div>
+          <div className="text-slate-500 text-[10px] mt-1">
+            Base ₹{data.base} + ₹{data.perKm}/km
+          </div>
         </div>
       );
     }
@@ -138,7 +153,9 @@ export const AnalyticsLab: React.FC<AnalyticsLabProps> = ({
           <div className="font-bold text-slate-200 mb-1.5">{data.hour} Window</div>
           <div className="text-sky-300">Gross Earnings: ₹{data.earnings}</div>
           <div className="text-rose-400 font-bold">Shortfall Gap: ₹{data.shortfall}</div>
-          <div className="text-slate-400 text-[10px] mt-1">{data.trips} trips audited in slot</div>
+          <div className="text-slate-400 text-[10px] mt-1">
+            {data.trips} trips audited in slot
+          </div>
         </div>
       );
     }
@@ -148,13 +165,19 @@ export const AnalyticsLab: React.FC<AnalyticsLabProps> = ({
   const CustomFinanceTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
+      const grossPaid = Number(data?.grossPaid) || 0;
+      const fuelCost = Number(data?.fuelCost) || 0;
+      const netTakeHome = Number(data?.netTakeHome) || 0;
+
       return (
         <div className="bg-[#0E1525]/95 border border-[#1E293B] rounded-lg p-3 text-xs font-mono shadow-2xl">
-          <div className="font-bold text-slate-200 mb-1.5">Order {data.name}</div>
-          <div className="text-sky-300">Gross Paid: ₹{data.grossPaid.toFixed(2)}</div>
-          <div className="text-amber-400">Fuel Burn: ₹{data.fuelCost.toFixed(2)}</div>
+          <div className="font-bold text-slate-200 mb-1.5">
+            Order {data?.name ?? ''}
+          </div>
+          <div className="text-sky-300">Gross Paid: ₹{grossPaid.toFixed(2)}</div>
+          <div className="text-amber-400">Fuel Burn: ₹{fuelCost.toFixed(2)}</div>
           <div className="text-emerald-400 font-bold border-t border-slate-800 pt-1 mt-1">
-            Net Take-Home: ₹{data.netTakeHome.toFixed(2)}
+            Net Take-Home: ₹{netTakeHome.toFixed(2)}
           </div>
         </div>
       );
@@ -162,10 +185,18 @@ export const AnalyticsLab: React.FC<AnalyticsLabProps> = ({
     return null;
   };
 
+  const totalPaid = Number(currentSummary?.total_paid) || 0;
+  const totalFuel = Number(currentSummary?.total_fuel) || 0;
+  const totalShortfall = Number(currentSummary?.total_shortfall) || 0;
+  const tripCount = Number(currentSummary?.trip_count) || 0;
+  const underpaidCount = Number(currentSummary?.underpaid_count) || 0;
+  const fairnessScore = Number(currentSummary?.fairness_score) || 0;
+  const fuelPrice = Number(currentSummary?.fuel_price) || 0;
+  const mileage = Number(currentSummary?.mileage) || 0;
+  const flagThreshold = Number(currentSummary?.rate_card?.flag) || 0;
+
   const fuelErosionRatio =
-    currentSummary.total_paid > 0
-      ? ((currentSummary.total_fuel / currentSummary.total_paid) * 100).toFixed(1)
-      : '0.0';
+    totalPaid > 0 ? ((totalFuel / totalPaid) * 100).toFixed(1) : '0.0';
 
   return (
     <div className="space-y-5 animate-fadeIn">
@@ -177,7 +208,7 @@ export const AnalyticsLab: React.FC<AnalyticsLabProps> = ({
             <Activity className="w-4 h-4 text-rose-400" />
           </div>
           <div className="text-xl font-mono font-extrabold text-rose-400 tabular-nums">
-            ₹{(currentSummary.total_shortfall / (currentSummary.trip_count || 1)).toFixed(2)}
+            ₹{(totalShortfall / (tripCount || 1)).toFixed(2)}
             <span className="text-xs font-normal text-slate-500 ml-1">/ trip avg</span>
           </div>
           <div className="text-[11px] text-slate-400 mt-1 font-sans">
@@ -195,7 +226,7 @@ export const AnalyticsLab: React.FC<AnalyticsLabProps> = ({
             <span className="text-xs font-normal text-slate-500 ml-1">of gross pay</span>
           </div>
           <div className="text-[11px] text-slate-400 mt-1 font-sans">
-            At ₹{currentSummary.fuel_price}/L petrol and {currentSummary.mileage} km/L benchmark.
+            At ₹{fuelPrice}/L petrol and {mileage} km/L benchmark.
           </div>
         </div>
 
@@ -205,13 +236,13 @@ export const AnalyticsLab: React.FC<AnalyticsLabProps> = ({
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="text-xl font-mono font-extrabold text-emerald-400 tabular-nums">
-            {currentSummary.fairness_score}
+            {fairnessScore}
             <span className="text-xs font-normal text-slate-500 ml-1">/ 100</span>
           </div>
           <div className="text-[11px] text-slate-400 mt-1 font-sans">
-            {currentSummary.underpaid_count === 0
+            {underpaidCount === 0
               ? 'Full contract compliance across all orders.'
-              : `${currentSummary.underpaid_count} rides failed the threshold of ₹${currentSummary.rate_card.flag}.`}
+              : `${underpaidCount} rides failed the threshold of ₹${flagThreshold}.`}
           </div>
         </div>
       </div>
@@ -352,7 +383,7 @@ export const AnalyticsLab: React.FC<AnalyticsLabProps> = ({
             </h3>
           </div>
           <span className="text-[10px] font-mono text-slate-400">
-            Active Batch ({currentTrips.length} Trips)
+            Active Batch ({financialBreakdownData.length} Trips)
           </span>
         </div>
 
