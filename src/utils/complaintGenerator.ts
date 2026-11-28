@@ -1,5 +1,20 @@
 import type { AuditedTrip, AuditSummary } from '../types';
 
+export interface ComplaintSyncPayload {
+  upload_id: string;
+  m: string;
+  platform: string;
+  week: string;
+  trip_date: string;
+  total_expected: number;
+  total_paid: number;
+  total_shortfall: number;
+  fairness_score: number;
+  language: 'English' | 'Hindi';
+  complaint_text: string;
+  created_at: string;
+}
+
 export function generateComplaintDraft(
   language: 'en' | 'hi',
   summary: AuditSummary,
@@ -21,10 +36,14 @@ export function generateComplaintDraft(
   if (language === 'hi') {
     const tripLines = underpaidTrips
       .slice(0, 4)
-      .map(t => `• ${t.trip_code}: दूरी ${t.distance_km}km, समय ${t.duration_min}m | अपेक्षित ₹${t.expected}, मिला ₹${t.paid_amount} (अभाव ₹${t.shortfall})`)
+      .map(
+        t =>
+          `• ${t.trip_code}: दूरी ${t.distance_km}km, समय ${t.duration_min}m | अपेक्षित ₹${t.expected}, मिला ₹${t.paid_amount} (अभाव ₹${t.shortfall})`
+      )
       .join('\n');
 
-    const moreText = underpaidTrips.length > 4 ? `\n(और ${underpaidTrips.length - 4} अन्य ट्रिप)` : '';
+    const moreText =
+      underpaidTrips.length > 4 ? `\n(और ${underpaidTrips.length - 4} अन्य ट्रिप)` : '';
 
     return `प्रिय ${platform} पार्टनर सहायता टीम,
 
@@ -45,13 +64,18 @@ ${tripLines}${moreText}
 पार्टनर आईडी: GIG-${Math.abs(hashString(tripCodes)).toString().slice(0, 6)}`;
   }
 
-  // English Draft (Concise, polite, under 150 words, factual, no legal threats)
   const tripLinesEn = underpaidTrips
     .slice(0, 4)
-    .map(t => `• ${t.trip_code}: ${t.distance_km}km, ${t.duration_min}m | Expected ₹${t.expected}, Credited ₹${t.paid_amount} (Gap: ₹${t.shortfall})`)
+    .map(
+      t =>
+        `• ${t.trip_code}: ${t.distance_km}km, ${t.duration_min}m | Expected ₹${t.expected}, Credited ₹${t.paid_amount} (Gap: ₹${t.shortfall})`
+    )
     .join('\n');
 
-  const moreTextEn = underpaidTrips.length > 4 ? `\n(plus ${underpaidTrips.length - 4} additional flagged trips)` : '';
+  const moreTextEn =
+    underpaidTrips.length > 4
+      ? `\n(plus ${underpaidTrips.length - 4} additional flagged trips)`
+      : '';
 
   return `Dear ${platform} Partner Support Team,
 
@@ -73,6 +97,34 @@ Thank you for your assistance.
 Partner ID: GIG-${Math.abs(hashString(tripCodes)).toString().slice(0, 6)}`;
 }
 
+export function buildComplaintSyncPayload(
+  language: 'en' | 'hi',
+  summary: AuditSummary,
+  trips: AuditedTrip[],
+  extraFields: Partial<ComplaintSyncPayload> & Record<string, unknown> = {}
+): ComplaintSyncPayload & Record<string, unknown> {
+  const complaintText = generateComplaintDraft(language, summary, trips);
+  const firstTrip = trips[0] as (AuditedTrip & { upload_id?: string; week?: string }) | undefined;
+  const resolvedUploadId = String(firstTrip?.upload_id ?? extraFields.upload_id ?? '');
+  const resolvedWeek = String(firstTrip?.week ?? extraFields.week ?? '');
+
+  return {
+    ...extraFields,
+    upload_id: resolvedUploadId,
+    m: String(extraFields.m ?? resolvedUploadId),
+    platform: summary.platform,
+    week: resolvedWeek,
+    trip_date: firstTrip?.date || new Date().toISOString().split('T')[0],
+    total_expected: Number(summary.total_expected ?? 0),
+    total_paid: Number(summary.total_paid ?? 0),
+    total_shortfall: Number(summary.total_shortfall ?? 0),
+    fairness_score: Number(summary.fairness_score ?? 0),
+    language: language === 'hi' ? 'Hindi' : 'English',
+    complaint_text: complaintText,
+    created_at: new Date().toISOString(),
+  };
+}
+
 export function generateEvidenceFileContent(
   summary: AuditSummary,
   trips: AuditedTrip[]
@@ -83,16 +135,18 @@ export function generateEvidenceFileContent(
 
   const underpaidTrips = trips.filter(t => t.flag === 'UNDERPAID');
 
-  let rows = trips.map((t, idx) => {
-    return [
-      `#${idx + 1} [${t.trip_code}] Date: ${t.date} ${t.trip_hour}:00`,
-      `    Route: ${t.pickup_location || 'N/A'} -> ${t.drop_location || 'N/A'}`,
-      `    Distance: ${t.distance_km} km | Duration: ${t.duration_min} min`,
-      `    Paid: INR ${t.paid_amount.toFixed(2)} | Expected: INR ${t.expected.toFixed(2)} | Shortfall: INR ${t.shortfall.toFixed(2)}`,
-      `    Fuel Cost (@INR ${summary.fuel_price}/L, ${summary.mileage}km/L): INR ${t.fuel_cost.toFixed(2)} | Net Earning: INR ${t.net_earning.toFixed(2)}`,
-      `    Status: ${t.flag}${t.notes ? ` | Note: ${t.notes}` : ''}`,
-    ].join('\n');
-  }).join('\n\n');
+  const rows = trips
+    .map((t, idx) => {
+      return [
+        `#${idx + 1} [${t.trip_code}] Date: ${t.date} ${t.trip_hour}:00`,
+        `    Route: ${t.pickup_location || 'N/A'} -> ${t.drop_location || 'N/A'}`,
+        `    Distance: ${t.distance_km} km | Duration: ${t.duration_min} min`,
+        `    Paid: INR ${t.paid_amount.toFixed(2)} | Expected: INR ${t.expected.toFixed(2)} | Shortfall: INR ${t.shortfall.toFixed(2)}`,
+        `    Fuel Cost (@INR ${summary.fuel_price}/L, ${summary.mileage}km/L): INR ${t.fuel_cost.toFixed(2)} | Net Earning: INR ${t.net_earning.toFixed(2)}`,
+        `    Status: ${t.flag}${t.notes ? ` | Note: ${t.notes}` : ''}`,
+      ].join('\n');
+    })
+    .join('\n\n');
 
   return `
 ${divider}
@@ -116,7 +170,16 @@ AUDIT EXECUTIVE SUMMARY:
 
 ${subDivider}
 UNDERPAID TRIP CITATION LIST:
-${underpaidTrips.length === 0 ? 'None. All trips met standard expectations.' : underpaidTrips.map(t => `- ${t.trip_code}: Shortfall INR ${t.shortfall.toFixed(2)} (Paid INR ${t.paid_amount.toFixed(2)} vs Expected INR ${t.expected.toFixed(2)})`).join('\n')}
+${
+  underpaidTrips.length === 0
+    ? 'None. All trips met standard expectations.'
+    : underpaidTrips
+        .map(
+          t =>
+            `- ${t.trip_code}: Shortfall INR ${t.shortfall.toFixed(2)} (Paid INR ${t.paid_amount.toFixed(2)} vs Expected INR ${t.expected.toFixed(2)})`
+        )
+        .join('\n')
+}
 
 ${subDivider}
 FULL ITEMIZED TRIP LEDGER:
