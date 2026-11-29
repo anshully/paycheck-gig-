@@ -57,6 +57,97 @@ export function generateComplaintText(
   );
 }
 
+export function generateComplaintDraft(
+  language: "en" | "hi" = "en",
+  summary: AuditSummary,
+  trips: AuditedTrip[] = [],
+  uploadId?: string,
+  week?: string
+): string {
+  const platform = String(summary?.platform ?? "Platform");
+  const period = week ?? "Current Week";
+  const batchId = uploadId ?? "BATCH";
+  const totalPaid = Number(summary?.total_paid ?? 0) || 0;
+  const totalExpected = Number(summary?.total_expected ?? 0) || 0;
+  const totalShortfall = Number(summary?.total_shortfall ?? 0) || 0;
+  const fairnessScore = Number(summary?.fairness_score ?? 100) || 0;
+  const underpaidTrips = trips.filter((t) => t?.flag === "UNDERPAID");
+
+  if (language === "hi") {
+    return [
+      `विषय: ${platform} (${period}) — भुगतान कमी शिकायत (${batchId})`,
+      "",
+      "नमस्ते सपोर्ट टीम,",
+      "",
+      `${generateComplaintText("hi", summary, trips, uploadId, week)}`,
+      "",
+      `कुल ट्रिप्स: ${trips.length} | कम भुगतान वाली ट्रिप्स: ${underpaidTrips.length} | फेयरनेस स्कोर: ${fairnessScore}/100।`,
+      "कृपया ऑडिट किए गए रिकॉर्ड के अनुसार बकाया राशि का समायोजन करें।",
+      "",
+      "धन्यवाद।",
+    ].join("\n");
+  }
+
+  return [
+    `Subject: Payout Shortfall Dispute — ${platform} (${period}) [${batchId}]`,
+    "",
+    "Hello Support Team,",
+    "",
+    `${generateComplaintText("en", summary, trips, uploadId, week)}`,
+    "",
+    `Audited Trips: ${trips.length} | Underpaid Trips: ${underpaidTrips.length} | Expected: INR ${totalExpected.toFixed(2)} | Paid: INR ${totalPaid.toFixed(2)} | Shortfall: INR ${totalShortfall.toFixed(2)}.`,
+    "Please review the trip-level audit log and credit the shortfall amount.",
+    "",
+    "Regards.",
+  ].join("\n");
+}
+
+export function generateEvidenceFileContent(
+  summary: AuditSummary,
+  trips: AuditedTrip[] = [],
+  uploadId?: string,
+  week?: string
+): string {
+  const rows = [
+    [
+      "trip_code",
+      "upload_id",
+      "platform",
+      "week",
+      "trip_date",
+      "distance_km",
+      "duration_min",
+      "paid_amount",
+      "expected_amount",
+      "shortfall",
+      "fuel_cost",
+      "net_earning",
+      "flag",
+    ].join(","),
+    ...trips.map((trip: any, index: number) =>
+      [
+        trip?.trip_code ?? `TRIP-${index + 1}`,
+        trip?.upload_id ?? uploadId ?? "",
+        trip?.platform ?? summary?.platform ?? "",
+        trip?.week ?? week ?? "",
+        trip?.trip_date ?? trip?.date ?? "",
+        Number(trip?.distance_km ?? 0) || 0,
+        Number(trip?.duration_min ?? 0) || 0,
+        Number(trip?.paid_amount ?? trip?.paid ?? 0) || 0,
+        Number(trip?.expected_amount ?? trip?.expected ?? 0) || 0,
+        Number(trip?.shortfall ?? 0) || 0,
+        Number(trip?.fuel_cost ?? trip?.fuel ?? 0) || 0,
+        Number(trip?.net_earning ?? trip?.net ?? 0) || 0,
+        trip?.flag ?? "OK",
+      ]
+        .map((val) => `"${String(val).replace(/"/g, '""')}"`)
+        .join(",")
+    ),
+  ];
+
+  return rows.join("\n");
+}
+
 export function buildComplaintSyncPayload(
   language: "en" | "hi" = "en",
   summary: AuditSummary,
