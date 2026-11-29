@@ -25,8 +25,8 @@ export async function logAuditedTripsToSheet({
     return;
   }
 
-  const cleanPlatform = String(platform || "Swiggy").trim();
-  const prefix = cleanPlatform.slice(0, 3).toUpperCase() || "TRK";
+  const resolvedPlatform = ((String(platform || "Swiggy").trim() || "Swiggy") as PlatformKey);
+  const prefix = String(resolvedPlatform).slice(0, 3).toUpperCase() || "TRK";
   const dateStamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const batchUploadId = uploadId || `UPL-${prefix}-${dateStamp}-01`;
 
@@ -38,7 +38,7 @@ export async function logAuditedTripsToSheet({
       body: JSON.stringify({
         record_type: "trip",
         upload_id: trip?.upload_id ?? batchUploadId,
-        platform: trip?.platform ?? cleanPlatform,
+        platform: trip?.platform ?? resolvedPlatform,
         week: trip?.week ?? week,
         trip_date:
           trip?.trip_date ?? trip?.date ?? new Date().toISOString().slice(0, 10),
@@ -84,36 +84,38 @@ export async function logAuditedTripsToSheet({
       ? Math.max(0, Math.min(100, Math.round((totalPaid / totalExpected) * 100)))
       : 100);
 
-  const fallbackSummary: AuditSummary = summary ?? ({
-    platform: cleanPlatform,
-    rate_card: { base: 20, perKm: 7, perMin: 0.5, flag: 0 },
-    trip_count: trips.length,
-    underpaid_count: trips.filter((t: any) => t?.flag === "UNDERPAID").length,
-    ok_count: trips.filter((t: any) => t?.flag !== "UNDERPAID").length,
-    total_paid: totalPaid,
-    total_expected: totalExpected,
-    total_shortfall: totalShortfall,
-    total_fuel: trips.reduce(
-      (sum: number, t: any) =>
-        sum + (Number(t?.fuel_cost ?? t?.fuel ?? 0) || 0),
-      0
-    ),
-    total_net: trips.reduce(
-      (sum: number, t: any) =>
-        sum + (Number(t?.net_earning ?? t?.net ?? 0) || 0),
-      0
-    ),
-    avg_net_per_hour: 0,
-    fairness_score: fairnessScore,
-    fuel_price: 100,
-    mileage: 40,
-  } as AuditSummary);
+  const fallbackSummary: AuditSummary =
+    summary ??
+    ({
+      platform: resolvedPlatform,
+      rate_card: { base: 20, perKm: 7, perMin: 0.5, flag: 0 },
+      trip_count: trips.length,
+      underpaid_count: trips.filter((t: any) => t?.flag === "UNDERPAID").length,
+      ok_count: trips.filter((t: any) => t?.flag !== "UNDERPAID").length,
+      total_paid: totalPaid,
+      total_expected: totalExpected,
+      total_shortfall: totalShortfall,
+      total_fuel: trips.reduce(
+        (sum: number, t: any) =>
+          sum + (Number(t?.fuel_cost ?? t?.fuel ?? 0) || 0),
+        0
+      ),
+      total_net: trips.reduce(
+        (sum: number, t: any) =>
+          sum + (Number(t?.net_earning ?? t?.net ?? 0) || 0),
+        0
+      ),
+      avg_net_per_hour: 0,
+      fairness_score: fairnessScore,
+      fuel_price: 100,
+      mileage: 40,
+    } as unknown as AuditSummary);
 
   const complaintPayload = buildComplaintSyncPayload(
     language,
     {
       ...fallbackSummary,
-      platform: cleanPlatform,
+      platform: resolvedPlatform,
       total_expected: totalExpected,
       total_paid: totalPaid,
       total_shortfall: totalShortfall,
