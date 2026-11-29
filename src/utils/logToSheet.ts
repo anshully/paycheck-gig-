@@ -6,7 +6,7 @@ export interface LogAuditedTripsParams {
   platform: PlatformKey | string;
   week?: string;
   uploadId?: string;
-  trips: any[];
+  trips: AuditedTrip[] | any[];
   summary?: AuditSummary;
   language?: "en" | "hi";
   complaintText?: string;
@@ -25,12 +25,12 @@ export async function logAuditedTripsToSheet({
     return;
   }
 
-  const resolvedPlatform = ((String(platform || "Swiggy").trim() || "Swiggy") as PlatformKey);
+  const resolvedPlatform = ((String(platform || "Swiggy").trim() ||
+    "Swiggy") as PlatformKey);
   const prefix = String(resolvedPlatform).slice(0, 3).toUpperCase() || "TRK";
   const dateStamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const batchUploadId = uploadId || `UPL-${prefix}-${dateStamp}-01`;
 
-  // 1. Log individual trips to the Trips sheet
   const tripRequests = trips.map((trip: any, index: number) =>
     fetch(SAVE_WEBHOOK_URL, {
       method: "POST",
@@ -57,7 +57,6 @@ export async function logAuditedTripsToSheet({
     })
   );
 
-  // 2. Build one aggregated batch payload for the Complaints sheet
   const totalExpected =
     summary?.total_expected ??
     trips.reduce(
